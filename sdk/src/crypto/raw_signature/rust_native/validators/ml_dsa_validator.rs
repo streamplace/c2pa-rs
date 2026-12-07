@@ -12,9 +12,9 @@ use crate::crypto::raw_signature::{
 pub(crate) struct MlDsaValidator(pub(crate) SigningAlg);
 
 fn verify<P: MlDsaParams>(sig: &[u8], data: &[u8], public_key: &[u8]) -> Result<(), RawSignatureValidationError> {
-    let encoded = EncodedVerifyingKey::<P>::try_from(public_key)
+    let encoded = <&EncodedVerifyingKey<P>>::try_from(public_key)
         .map_err(|_| RawSignatureValidationError::InvalidPublicKey)?;
-    let key = VerifyingKey::<P>::decode(&encoded);
+    let key = VerifyingKey::<P>::decode(encoded);
     let signature = Signature::<P>::try_from(sig)
         .map_err(|_| RawSignatureValidationError::InvalidSignature)?;
     if key.verify_with_context(data, &[], &signature) {

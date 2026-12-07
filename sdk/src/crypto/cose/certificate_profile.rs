@@ -187,6 +187,9 @@ pub fn check_certificate_profile(
         && (signcert.signature_algorithm.parameters.is_some()
             || signcert.tbs_certificate.signature != signcert.signature_algorithm)
     {
+        log_item!("", "invalid ML-DSA certificate algorithm parameters", "check_certificate_profile")
+            .validation_status(SIGNING_CREDENTIAL_INVALID)
+            .failure_no_throw(validation_log, CertificateProfileError::InvalidCertificate);
         return Err(CertificateProfileError::InvalidCertificate);
     }
 
@@ -294,6 +297,9 @@ pub fn check_certificate_profile(
             || pk.subject_public_key.unused_bits != 0
             || pk.subject_public_key.data.len() != key_len
         {
+            log_item!("", "invalid ML-DSA public key", "check_certificate_profile")
+                .validation_status(SIGNING_CREDENTIAL_INVALID)
+                .failure_no_throw(validation_log, CertificateProfileError::InvalidCertificate);
             return Err(CertificateProfileError::InvalidCertificate);
         }
     }

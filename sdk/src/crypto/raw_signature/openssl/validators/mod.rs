@@ -33,6 +33,7 @@ pub use rsa_validator::RsaValidator;
 /// Return a validator for the given signing algorithm.
 pub fn validator_for_signing_alg(alg: SigningAlg) -> Option<Box<dyn RawSignatureValidator>> {
     match alg {
+        SigningAlg::MlDsa44 | SigningAlg::MlDsa65 | SigningAlg::MlDsa87 => None,
         SigningAlg::Es256 => Some(Box::new(EcdsaValidator::Es256)),
         SigningAlg::Es256K => Some(Box::new(EcdsaValidator::Es256K)),
         SigningAlg::Es384 => Some(Box::new(EcdsaValidator::Es384)),

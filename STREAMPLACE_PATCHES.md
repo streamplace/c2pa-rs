@@ -56,6 +56,48 @@ Almost entirely additive: new `SigningAlg::Es256k` variant plus dispatch arms.
 **Conflict pattern:** if upstream restructures the alg → fn dispatch tables,
 our `Es256k` arms need to be re-added in the new shape.
 
+## ML-DSA (FIPS 204) signing — `sdk/`
+
+Commit: `e15edc028e`
+
+Adds deterministic, pure ML-DSA-44/65/87 claim signing with an empty context
+and COSE algorithms -48/-49/-50. Upstream tracking:
+[contentauth/c2pa-rs#3166](https://github.com/contentauth/c2pa-rs/issues/3166).
+
+- `sdk/Cargo.toml`, `Cargo.lock` — RustCrypto `ml-dsa` 0.1.2 under
+  `rust_native_crypto`; `coset` 0.4.2 recognizes the registered ML-DSA algorithms.
+- `sdk/src/lib.rs` — allow OpenSSL and native crypto together; native
+  signing and validation take precedence when both features are enabled.
+- `sdk/src/crypto/raw_signature/signing_alg.rs`, `oids.rs` — parameter sets,
+  string names (`mldsa44`, `mldsa65`, `mldsa87`) and RFC 9881 OIDs.
+- `sdk/src/crypto/raw_signature/rust_native/signers/{mod,ml_dsa_signer}.rs` —
+  PKCS#8 `PRIVATE KEY` import accepts RFC 9881 seed-only (implicit `[0]`,
+  32 bytes) and `both` (seed plus matching expanded key) forms. Expanded-only
+  keys are unsupported. The declared algorithm, private key and leaf SPKI
+  must match; AlgorithmIdentifier parameters must be absent.
+- `sdk/src/crypto/raw_signature/rust_native/validators/{mod,ml_dsa_validator}.rs`,
+  `rust_native/check_certificate_trust.rs` — raw/SPKI signature validation
+  and ML-DSA-signed certificate chains.
+- `sdk/src/crypto/cose/{sign,sign1,certificate_profile}.rs` — protected COSE
+  identifiers and certificate profile checks for OIDs, absent parameters
+  and exact public-key lengths.
+- `sdk/src/crypto/raw_signature/openssl/{signers,validators}/mod.rs`,
+  `sdk/src/wasm/webcrypto_validator.rs` — explicitly unsupported backends.
+- `sdk/src/crypto/raw_signature/signer.rs`, `sdk/src/utils/test_signer.rs`,
+  `sdk/src/identity/tests/fixtures/test_credentials.rs` — fixture dispatch.
+- `sdk/src/crypto/raw_signature/tests/signers.rs` — OpenSSL-only rejection
+  coverage; native signer tests cover all parameter sets and Builder/Reader.
+- `sdk/tests/fixtures/crypto/raw_signature/mldsa*` — OpenSSL 3.5.5-generated
+  leaf/CA chains and seed-only/`both` keys for all three parameter sets.
+
+The native signer dispatch also includes the existing ES256K implementation,
+which was previously unreachable without OpenSSL.
+
+**Conflict pattern:** preserve the ML-DSA arms when upstream restructures
+algorithm dispatch, COSE headers or certificate policy. Keep native-crypto
+precedence over OpenSSL. When upstream implements #3166, reconcile its key
+format and deterministic-signing behavior before dropping these additions.
+
 ## CMAF segment (.m4s) support — `sdk/`
 
 Commit: `d192a9d5`

@@ -35,7 +35,7 @@ rust-version = "1.86.0"
 exclude = ["tests/fixtures"]
 
 [package.metadata.docs.rs]
-# Build with all features, but not with openssl and rust_native_crypto simulatenously.
+# Documentation builds use the OpenSSL backend.
 features = [
     "openssl",
     "add_thumbnails",

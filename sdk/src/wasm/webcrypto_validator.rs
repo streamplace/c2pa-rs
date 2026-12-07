@@ -343,7 +343,7 @@ pub async fn validate_async(alg: SigningAlg, sig: &[u8], data: &[u8], pkey: &[u8
 
     match alg {
         SigningAlg::MlDsa44 | SigningAlg::MlDsa65 | SigningAlg::MlDsa87 => {
-            Err(crate::Error::UnsupportedType)
+            Err(crate::Error::CoseSignatureAlgorithmNotSupported)
         }
         SigningAlg::Ps256 => {
             async_validate(

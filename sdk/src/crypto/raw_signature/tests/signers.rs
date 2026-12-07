@@ -19,6 +19,17 @@ use crate::crypto::raw_signature::{
 };
 
 #[test]
+#[cfg(all(feature = "openssl", not(feature = "rust_native_crypto")))]
+fn mldsa_openssl_only_is_unsupported() {
+    for alg in [SigningAlg::MlDsa44, SigningAlg::MlDsa65, SigningAlg::MlDsa87] {
+        let (certs, key) = crate::utils::test_signer::cert_chain_and_private_key_for_alg(alg);
+        assert!(signer_from_cert_chain_and_private_key(certs, key, alg, None).is_err());
+        assert!(crate::create_signer::from_keys(certs, key, alg, None).is_err());
+        assert!(validator_for_signing_alg(alg).is_none());
+    }
+}
+
+#[test]
 #[cfg_attr(
     all(target_arch = "wasm32", not(target_os = "wasi")),
     wasm_bindgen_test

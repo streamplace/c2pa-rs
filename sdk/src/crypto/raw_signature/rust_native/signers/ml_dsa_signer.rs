@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 use der::{asn1::OctetStringRef, Decode, Reader, SliceReader, Tag, TagMode, TagNumber};
-use ml_dsa::{signature::Keypair, MlDsa44, MlDsa65, MlDsa87, MlDsaParams, Signer, SigningKey};
+use ml_dsa::{MlDsa44, MlDsa65, MlDsa87, MlDsaParams, Signer, SigningKey};
 use x509_parser::{parse_x509_certificate, pem::Pem};
+use zeroize::Zeroizing;
 
 use crate::crypto::{
     raw_signature::{oids::*, RawSigner, RawSignerError, SigningAlg},
@@ -14,6 +15,19 @@ enum Key {
     Dsa44(Box<SigningKey<MlDsa44>>),
     Dsa65(Box<SigningKey<MlDsa65>>),
     Dsa87(Box<SigningKey<MlDsa87>>),
+}
+
+impl Key {
+    fn matches_public_key(&self, public_key: &[u8]) -> bool {
+        fn matches<P: MlDsaParams>(key: &SigningKey<P>, public_key: &[u8]) -> bool {
+            key.as_ref().encode().as_slice() == public_key
+        }
+        match self {
+            Self::Dsa44(key) => matches(key, public_key),
+            Self::Dsa65(key) => matches(key, public_key),
+            Self::Dsa87(key) => matches(key, public_key),
+        }
+    }
 }
 
 pub(crate) struct MlDsaSigner {
@@ -44,10 +58,13 @@ fn load_key<P: MlDsaParams>(private_key: &[u8]) -> Result<SigningKey<P>, RawSign
         _ => return Err(invalid("expected ML-DSA seed or both private key")),
     };
     reader.finish(()).map_err(invalid)?;
-    let seed = ml_dsa::Seed::try_from(seed.as_bytes()).map_err(invalid)?;
+    let seed = Zeroizing::new(ml_dsa::Seed::try_from(seed.as_bytes()).map_err(invalid)?);
     let key = SigningKey::<P>::from_seed(&seed);
     if let Some(expanded) = expanded {
-        if expanded.as_bytes() != key.expanded_key().to_expanded().as_slice() {
+        // RFC 9881's both form requires checking the redundant expanded key.
+        #[allow(deprecated)]
+        let expected_expanded = Zeroizing::new(key.expanded_key().to_expanded());
+        if expanded.as_bytes() != expected_expanded.as_slice() {
             return Err(invalid("ML-DSA seed and expanded key do not match"));
         }
     }
@@ -71,7 +88,8 @@ impl MlDsaSigner {
         if pem.tag() != "PRIVATE KEY" {
             return Err(invalid("expected PKCS#8 PRIVATE KEY"));
         }
-        let info = pkcs8::PrivateKeyInfo::from_der(pem.contents()).map_err(invalid)?;
+        let private_key_der = Zeroizing::new(pem.into_contents());
+        let info = pkcs8::PrivateKeyInfo::from_der(&private_key_der).map_err(invalid)?;
         if info.algorithm.oid.as_bytes() != oid.as_bytes() || info.algorithm.parameters.is_some() {
             return Err(invalid("ML-DSA private key algorithm does not match"));
         }
@@ -81,12 +99,7 @@ impl MlDsaSigner {
             SigningAlg::MlDsa87 => Key::Dsa87(Box::new(load_key(info.private_key)?)),
             _ => return Err(invalid("not an ML-DSA algorithm")),
         };
-        let public_key = match &key {
-            Key::Dsa44(k) => k.verifying_key().encode().to_vec(),
-            Key::Dsa65(k) => k.verifying_key().encode().to_vec(),
-            Key::Dsa87(k) => k.verifying_key().encode().to_vec(),
-        };
-        if info.public_key.is_some_and(|pk| pk != public_key) {
+        if info.public_key.is_some_and(|pk| !key.matches_public_key(pk)) {
             return Err(invalid("ML-DSA PKCS#8 public key does not match"));
         }
         let cert_chain = Pem::iter_from_buffer(cert_chain)
@@ -105,7 +118,7 @@ impl MlDsaSigner {
             || spki.algorithm.algorithm != oid
             || spki.algorithm.parameters.is_some()
             || spki.subject_public_key.unused_bits != 0
-            || spki.subject_public_key.data.as_ref() != public_key
+            || !key.matches_public_key(spki.subject_public_key.data.as_ref())
         {
             return Err(invalid("ML-DSA signing certificate does not match private key"));
         }
@@ -138,6 +151,7 @@ impl TimeStampProvider for MlDsaSigner {
 
 #[cfg(test)]
 mod tests {
+    #![allow(clippy::panic)]
     #![allow(clippy::unwrap_used)]
 
     use crate::crypto::raw_signature::{
@@ -270,5 +284,71 @@ mod tests {
         let signature = store.provenance_claim().unwrap().signature_val();
         println!("ML-DSA-65 leaf DER: {} bytes; COSE_Sign1 claim signature: {} bytes",
             signer.certs().unwrap()[0].len(), signature.len());
+    }
+
+    #[test]
+    fn mldsa_rejects_inconsistent_and_malformed_keys() {
+        use der::{asn1::AnyRef, Decode, Encode};
+        use pkcs8::PrivateKeyInfo;
+        use spki::SubjectPublicKeyInfoRef;
+
+        for (alg, certs, seed, both) in fixtures() {
+            let mut bad_seed = pem::parse(seed).unwrap().into_contents();
+            *bad_seed.last_mut().unwrap() ^= 1;
+            let bad_seed = pem::encode(&pem::Pem::new("PRIVATE KEY", bad_seed));
+            assert!(signer_from_cert_chain_and_private_key(certs, bad_seed.as_bytes(), alg, None).is_err());
+            let mut bad_both = pem::parse(both).unwrap().into_contents();
+            *bad_both.last_mut().unwrap() ^= 1;
+            let bad_both = pem::encode(&pem::Pem::new("PRIVATE KEY", bad_both));
+            assert!(signer_from_cert_chain_and_private_key(certs, bad_both.as_bytes(), alg, None).is_err());
+            let seed_der = pem::parse(seed).unwrap();
+            let mut private_info = PrivateKeyInfo::from_der(seed_der.contents()).unwrap();
+            private_info.algorithm.parameters = Some(AnyRef::NULL);
+            let bad_parameters = pem::encode(&pem::Pem::new("PRIVATE KEY", private_info.to_der().unwrap()));
+            assert!(signer_from_cert_chain_and_private_key(certs, bad_parameters.as_bytes(), alg, None).is_err());
+
+            let signer = signer_from_cert_chain_and_private_key(certs, seed, alg, None).unwrap();
+            let signature = signer.sign(b"test").unwrap();
+            let validator = validator_for_signing_alg(alg).unwrap();
+            let leaf = Pem::iter_from_buffer(certs).next().unwrap().unwrap();
+            let (_, cert) = parse_x509_certificate(&leaf.contents).unwrap();
+            let mut spki = SubjectPublicKeyInfoRef::from_der(cert.public_key().raw).unwrap();
+            spki.algorithm.parameters = Some(AnyRef::NULL);
+            assert!(validator.validate(&signature, b"test", &spki.to_der().unwrap()).is_err());
+        }
+    }
+
+    #[test]
+    fn mldsa_certificate_profile_rejects_parameters_and_wrong_key_size() {
+        use crate::{
+            crypto::cose::{check_end_entity_certificate_profile, CertificateTrustPolicy},
+            status_tracker::StatusTracker,
+        };
+
+        for (_, certs, _, _) in fixtures() {
+            let leaf = Pem::iter_from_buffer(certs).next().unwrap().unwrap();
+            let cert: rasn_pkix::Certificate = rasn::der::decode(&leaf.contents).unwrap();
+            let trust = CertificateTrustPolicy::default();
+            check_end_entity_certificate_profile(
+                &leaf.contents, &trust, &mut StatusTracker::default(), None,
+            ).unwrap();
+
+            let null = rasn::types::Any::new(vec![0x05, 0x00]);
+            let mut signature_parameters = cert.clone();
+            signature_parameters.signature_algorithm.parameters = Some(null.clone());
+            signature_parameters.tbs_certificate.signature.parameters = Some(null.clone());
+            let mut key_parameters = cert.clone();
+            key_parameters.tbs_certificate.subject_public_key_info.algorithm.parameters = Some(null);
+            let mut wrong_key_size = cert;
+            let public_key = &mut wrong_key_size.tbs_certificate.subject_public_key_info.subject_public_key;
+            public_key.truncate(public_key.len() - 8);
+            for invalid in [signature_parameters, key_parameters, wrong_key_size] {
+                let mut log = StatusTracker::default();
+                assert!(check_end_entity_certificate_profile(
+                    &rasn::der::encode(&invalid).unwrap(), &trust, &mut log, None,
+                ).is_err());
+                assert!(!log.logged_items().is_empty());
+            }
+        }
     }
 }
