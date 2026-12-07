@@ -220,6 +220,9 @@ pub(crate) mod signer;
 pub(crate) mod utils;
 pub(crate) use utils::{cbor_types, hash_utils};
 
+#[cfg(all(feature = "openssl", feature = "rust_native_crypto"))]
+compile_error!("Features 'openssl' and 'rust_native_crypto' cannot be enabled at the same time.");
+
 #[cfg(not(any(feature = "openssl", feature = "rust_native_crypto")))]
 compile_error!("Either 'openssl' or 'rust_native_crypto' feature must be enabled.");
 

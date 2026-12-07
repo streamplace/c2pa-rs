@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
 use asn1_rs::FromDer;
-use ml_dsa::{EncodedVerifyingKey, MlDsa44, MlDsa65, MlDsa87, MlDsaParams, Signature, VerifyingKey};
+use ml_dsa::{
+    EncodedVerifyingKey, MlDsa44, MlDsa65, MlDsa87, MlDsaParams, Signature, VerifyingKey,
+};
 use x509_parser::x509::SubjectPublicKeyInfo;
 
 use crate::crypto::raw_signature::{
@@ -11,12 +13,16 @@ use crate::crypto::raw_signature::{
 
 pub(crate) struct MlDsaValidator(pub(crate) SigningAlg);
 
-fn verify<P: MlDsaParams>(sig: &[u8], data: &[u8], public_key: &[u8]) -> Result<(), RawSignatureValidationError> {
+fn verify<P: MlDsaParams>(
+    sig: &[u8],
+    data: &[u8],
+    public_key: &[u8],
+) -> Result<(), RawSignatureValidationError> {
     let encoded = <&EncodedVerifyingKey<P>>::try_from(public_key)
         .map_err(|_| RawSignatureValidationError::InvalidPublicKey)?;
     let key = VerifyingKey::<P>::decode(encoded);
-    let signature = Signature::<P>::try_from(sig)
-        .map_err(|_| RawSignatureValidationError::InvalidSignature)?;
+    let signature =
+        Signature::<P>::try_from(sig).map_err(|_| RawSignatureValidationError::InvalidSignature)?;
     if key.verify_with_context(data, &[], &signature) {
         Ok(())
     } else {
@@ -25,7 +31,12 @@ fn verify<P: MlDsaParams>(sig: &[u8], data: &[u8], public_key: &[u8]) -> Result<
 }
 
 impl RawSignatureValidator for MlDsaValidator {
-    fn validate(&self, sig: &[u8], data: &[u8], public_key: &[u8]) -> Result<(), RawSignatureValidationError> {
+    fn validate(
+        &self,
+        sig: &[u8],
+        data: &[u8],
+        public_key: &[u8],
+    ) -> Result<(), RawSignatureValidationError> {
         let (oid, key_len) = match self.0 {
             SigningAlg::MlDsa44 => (ML_DSA_44_OID, 1312),
             SigningAlg::MlDsa65 => (ML_DSA_65_OID, 1952),

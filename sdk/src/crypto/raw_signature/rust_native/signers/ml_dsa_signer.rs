@@ -45,16 +45,24 @@ fn invalid(error: impl std::fmt::Display) -> RawSignerError {
 fn load_key<P: MlDsaParams>(private_key: &[u8]) -> Result<SigningKey<P>, RawSignerError> {
     let mut reader = SliceReader::new(private_key).map_err(invalid)?;
     let (seed, expanded) = match reader.peek_tag().map_err(invalid)? {
-        Tag::ContextSpecific { constructed: false, number: TagNumber::N0 } => {
+        Tag::ContextSpecific {
+            constructed: false,
+            number: TagNumber::N0,
+        } => {
             let seed: OctetStringRef = reader
                 .context_specific(TagNumber::N0, TagMode::Implicit)
                 .map_err(invalid)?
                 .ok_or_else(|| invalid("missing ML-DSA seed"))?;
             (seed, None)
         }
-        Tag::Sequence => reader.sequence(|r| {
-            Ok((r.decode::<OctetStringRef>()?, Some(r.decode::<OctetStringRef>()?)))
-        }).map_err(invalid)?,
+        Tag::Sequence => reader
+            .sequence(|r| {
+                Ok((
+                    r.decode::<OctetStringRef>()?,
+                    Some(r.decode::<OctetStringRef>()?),
+                ))
+            })
+            .map_err(invalid)?,
         _ => return Err(invalid("expected ML-DSA seed or both private key")),
     };
     reader.finish(()).map_err(invalid)?;
@@ -99,7 +107,10 @@ impl MlDsaSigner {
             SigningAlg::MlDsa87 => Key::Dsa87(Box::new(load_key(info.private_key)?)),
             _ => return Err(invalid("not an ML-DSA algorithm")),
         };
-        if info.public_key.is_some_and(|pk| !key.matches_public_key(pk)) {
+        if info
+            .public_key
+            .is_some_and(|pk| !key.matches_public_key(pk))
+        {
             return Err(invalid("ML-DSA PKCS#8 public key does not match"));
         }
         let cert_chain = Pem::iter_from_buffer(cert_chain)
@@ -111,7 +122,9 @@ impl MlDsaSigner {
                 Ok(pem.contents)
             })
             .collect::<Result<Vec<_>, RawSignerError>>()?;
-        let leaf = cert_chain.first().ok_or_else(|| invalid("missing signing certificate"))?;
+        let leaf = cert_chain
+            .first()
+            .ok_or_else(|| invalid("missing signing certificate"))?;
         let (remaining, cert) = parse_x509_certificate(leaf).map_err(invalid)?;
         let spki = cert.public_key();
         if !remaining.is_empty()
@@ -120,11 +133,25 @@ impl MlDsaSigner {
             || spki.subject_public_key.unused_bits != 0
             || !key.matches_public_key(spki.subject_public_key.data.as_ref())
         {
-            return Err(invalid("ML-DSA signing certificate does not match private key"));
+            return Err(invalid(
+                "ML-DSA signing certificate does not match private key",
+            ));
         }
-        let reserve_size = signature_len + cert_chain.iter().map(Vec::len).sum::<usize>()
-            + 1024 + if time_stamp_service_url.is_some() { 10000 } else { 0 };
-        Ok(Self { key, alg, cert_chain, reserve_size, time_stamp_service_url })
+        let reserve_size = signature_len
+            + cert_chain.iter().map(Vec::len).sum::<usize>()
+            + 1024
+            + if time_stamp_service_url.is_some() {
+                10000
+            } else {
+                0
+            };
+        Ok(Self {
+            key,
+            alg,
+            cert_chain,
+            reserve_size,
+            time_stamp_service_url,
+        })
     }
 }
 
@@ -135,18 +162,27 @@ impl RawSigner for MlDsaSigner {
             Key::Dsa44(k) => k.try_sign(data).map(|sig| sig.encode().to_vec()),
             Key::Dsa65(k) => k.try_sign(data).map(|sig| sig.encode().to_vec()),
             Key::Dsa87(k) => k.try_sign(data).map(|sig| sig.encode().to_vec()),
-        }.map_err(|err| RawSignerError::CryptoLibraryError(err.to_string()))
+        }
+        .map_err(|err| RawSignerError::CryptoLibraryError(err.to_string()))
     }
 
-    fn alg(&self) -> SigningAlg { self.alg }
+    fn alg(&self) -> SigningAlg {
+        self.alg
+    }
 
-    fn cert_chain(&self) -> Result<Vec<Vec<u8>>, RawSignerError> { Ok(self.cert_chain.clone()) }
+    fn cert_chain(&self) -> Result<Vec<Vec<u8>>, RawSignerError> {
+        Ok(self.cert_chain.clone())
+    }
 
-    fn reserve_size(&self) -> usize { self.reserve_size }
+    fn reserve_size(&self) -> usize {
+        self.reserve_size
+    }
 }
 
 impl TimeStampProvider for MlDsaSigner {
-    fn time_stamp_service_url(&self) -> Option<String> { self.time_stamp_service_url.clone() }
+    fn time_stamp_service_url(&self) -> Option<String> {
+        self.time_stamp_service_url.clone()
+    }
 }
 
 #[cfg(test)]
@@ -167,19 +203,25 @@ mod tests {
                 SigningAlg::MlDsa44,
                 include_bytes!("../../../../../tests/fixtures/crypto/raw_signature/mldsa44.pub"),
                 include_bytes!("../../../../../tests/fixtures/crypto/raw_signature/mldsa44.priv"),
-                include_bytes!("../../../../../tests/fixtures/crypto/raw_signature/mldsa44-both.priv"),
+                include_bytes!(
+                    "../../../../../tests/fixtures/crypto/raw_signature/mldsa44-both.priv"
+                ),
             ),
             (
                 SigningAlg::MlDsa65,
                 include_bytes!("../../../../../tests/fixtures/crypto/raw_signature/mldsa65.pub"),
                 include_bytes!("../../../../../tests/fixtures/crypto/raw_signature/mldsa65.priv"),
-                include_bytes!("../../../../../tests/fixtures/crypto/raw_signature/mldsa65-both.priv"),
+                include_bytes!(
+                    "../../../../../tests/fixtures/crypto/raw_signature/mldsa65-both.priv"
+                ),
             ),
             (
                 SigningAlg::MlDsa87,
                 include_bytes!("../../../../../tests/fixtures/crypto/raw_signature/mldsa87.pub"),
                 include_bytes!("../../../../../tests/fixtures/crypto/raw_signature/mldsa87.priv"),
-                include_bytes!("../../../../../tests/fixtures/crypto/raw_signature/mldsa87-both.priv"),
+                include_bytes!(
+                    "../../../../../tests/fixtures/crypto/raw_signature/mldsa87-both.priv"
+                ),
             ),
         ]
     }
@@ -194,23 +236,52 @@ mod tests {
             let signer = signer_from_cert_chain_and_private_key(certs, seed, alg, None).unwrap();
             let signature = signer.sign(data).unwrap();
             assert_eq!(signature, signer.sign(data).unwrap());
-            let both_signer = signer_from_cert_chain_and_private_key(certs, both, alg, None).unwrap();
+            let both_signer =
+                signer_from_cert_chain_and_private_key(certs, both, alg, None).unwrap();
             assert_eq!(signature, both_signer.sign(data).unwrap());
             assert!(signature.len() < signer.reserve_size());
-            validator.validate(&signature, data, cert.public_key().raw).unwrap();
-            validator.validate(&signature, data, &cert.public_key().subject_public_key.data).unwrap();
-            assert!(validator.validate(&signature, b"tampered claim", cert.public_key().raw).is_err());
+            validator
+                .validate(&signature, data, cert.public_key().raw)
+                .unwrap();
+            validator
+                .validate(&signature, data, &cert.public_key().subject_public_key.data)
+                .unwrap();
+            assert!(validator
+                .validate(&signature, b"tampered claim", cert.public_key().raw)
+                .is_err());
             let mut tampered = signature.clone();
             tampered[0] ^= 1;
-            assert!(validator.validate(&tampered, data, cert.public_key().raw).is_err());
-            assert!(validator.validate(&signature[..signature.len() - 1], data, cert.public_key().raw).is_err());
-            assert!(validator.validate(&signature, data, &cert.public_key().subject_public_key.data[..100]).is_err());
+            assert!(validator
+                .validate(&tampered, data, cert.public_key().raw)
+                .is_err());
+            assert!(validator
+                .validate(
+                    &signature[..signature.len() - 1],
+                    data,
+                    cert.public_key().raw
+                )
+                .is_err());
+            assert!(validator
+                .validate(
+                    &signature,
+                    data,
+                    &cert.public_key().subject_public_key.data[..100]
+                )
+                .is_err());
             for (other_alg, other_certs, _, _) in fixtures() {
                 if alg != other_alg {
-                    assert!(signer_from_cert_chain_and_private_key(certs, seed, other_alg, None).is_err());
-                    assert!(signer_from_cert_chain_and_private_key(other_certs, seed, alg, None).is_err());
-                    assert!(validator_for_signing_alg(other_alg).unwrap()
-                        .validate(&signature, data, cert.public_key().raw).is_err());
+                    assert!(
+                        signer_from_cert_chain_and_private_key(certs, seed, other_alg, None)
+                            .is_err()
+                    );
+                    assert!(
+                        signer_from_cert_chain_and_private_key(other_certs, seed, alg, None)
+                            .is_err()
+                    );
+                    assert!(validator_for_signing_alg(other_alg)
+                        .unwrap()
+                        .validate(&signature, data, cert.public_key().raw)
+                        .is_err());
                 }
             }
         }
@@ -231,8 +302,12 @@ mod tests {
             let signer = signer_from_cert_chain_and_private_key(certs, seed, alg, None).unwrap();
             let data = b"COSE ML-DSA round trip";
             let encoded = cose::sign(
-                signer.as_ref(), data, None, TimeStampStorage::V2_sigTst2_CTT,
-            ).unwrap();
+                signer.as_ref(),
+                data,
+                None,
+                TimeStampStorage::V2_sigTst2_CTT,
+            )
+            .unwrap();
             let sign1 = CoseSign1::from_tagged_slice(&encoded).unwrap();
             assert_eq!(cose::signing_alg_from_sign1(&sign1).unwrap(), alg);
             match sign1.protected.header.alg.unwrap() {
@@ -241,14 +316,25 @@ mod tests {
             }
             let mut trust = CertificateTrustPolicy::default();
             let root = pem::parse_many(certs).unwrap().pop().unwrap();
-            trust.add_user_trust_anchors(pem::encode(&root).as_bytes()).unwrap();
+            trust
+                .add_user_trust_anchors(pem::encode(&root).as_bytes())
+                .unwrap();
             let verifier = Verifier::VerifyTrustPolicy(Cow::Owned(trust));
-            assert!(verifier.verify_signature(
-                &encoded, data, &[], None, &mut StatusTracker::default(),
-            ).unwrap().validated);
-            assert!(verifier.verify_signature(
-                &encoded, b"tampered COSE payload", &[], None, &mut StatusTracker::default(),
-            ).is_err());
+            assert!(
+                verifier
+                    .verify_signature(&encoded, data, &[], None, &mut StatusTracker::default(),)
+                    .unwrap()
+                    .validated
+            );
+            assert!(verifier
+                .verify_signature(
+                    &encoded,
+                    b"tampered COSE payload",
+                    &[],
+                    None,
+                    &mut StatusTracker::default(),
+                )
+                .is_err());
         }
     }
 
@@ -257,33 +343,46 @@ mod tests {
     fn mldsa65_builder_reader() {
         use std::io::Cursor;
 
-        use crate::{Builder, Reader, status_tracker::StatusTracker, store::Store};
+        use crate::{status_tracker::StatusTracker, store::Store, Builder, Reader};
 
         let (_, certs, key, _) = fixtures()[1];
-        let signer = crate::create_signer::from_keys(certs, key, SigningAlg::MlDsa65, None).unwrap();
-        let mut builder = Builder::from_json(r#"{
+        let signer =
+            crate::create_signer::from_keys(certs, key, SigningAlg::MlDsa65, None).unwrap();
+        let mut builder = Builder::from_json(
+            r#"{
             "title": "ML-DSA-65 signed asset",
             "claim_generator_info": [{"name": "Streamplace ML-DSA test"}],
             "assertions": [{"label": "c2pa.actions", "data": {"actions": [{
                 "action": "c2pa.created",
                 "digitalSourceType": "http://cv.iptc.org/newscodes/digitalsourcetype/digitalCapture"
             }]}}]
-        }"#).unwrap();
+        }"#,
+        )
+        .unwrap();
         let mut source = Cursor::new(include_bytes!("../../../../../tests/fixtures/CA.jpg"));
         let mut dest = Cursor::new(Vec::new());
-        let manifest_data = builder.sign(signer.as_ref(), "image/jpeg", &mut source, &mut dest).unwrap();
+        let manifest_data = builder
+            .sign(signer.as_ref(), "image/jpeg", &mut source, &mut dest)
+            .unwrap();
         dest.set_position(0);
-        let verify_trust: bool = crate::settings::get_settings_value("verify.verify_trust").unwrap();
+        let verify_trust: bool =
+            crate::settings::get_settings_value("verify.verify_trust").unwrap();
         crate::settings::set_settings_value("verify.verify_trust", false).unwrap();
         let reader = Reader::from_stream("image/jpeg", &mut dest);
         crate::settings::set_settings_value("verify.verify_trust", verify_trust).unwrap();
         let reader = reader.unwrap();
         assert_eq!(reader.validation_status(), None, "{}", reader.json());
-        assert_eq!(reader.active_manifest().unwrap().title(), Some("ML-DSA-65 signed asset"));
+        assert_eq!(
+            reader.active_manifest().unwrap().title(),
+            Some("ML-DSA-65 signed asset")
+        );
         let store = Store::from_jumbf(&manifest_data, &mut StatusTracker::default()).unwrap();
         let signature = store.provenance_claim().unwrap().signature_val();
-        println!("ML-DSA-65 leaf DER: {} bytes; COSE_Sign1 claim signature: {} bytes",
-            signer.certs().unwrap()[0].len(), signature.len());
+        println!(
+            "ML-DSA-65 leaf DER: {} bytes; COSE_Sign1 claim signature: {} bytes",
+            signer.certs().unwrap()[0].len(),
+            signature.len()
+        );
     }
 
     #[test]
@@ -296,16 +395,31 @@ mod tests {
             let mut bad_seed = pem::parse(seed).unwrap().into_contents();
             *bad_seed.last_mut().unwrap() ^= 1;
             let bad_seed = pem::encode(&pem::Pem::new("PRIVATE KEY", bad_seed));
-            assert!(signer_from_cert_chain_and_private_key(certs, bad_seed.as_bytes(), alg, None).is_err());
+            assert!(
+                signer_from_cert_chain_and_private_key(certs, bad_seed.as_bytes(), alg, None)
+                    .is_err()
+            );
             let mut bad_both = pem::parse(both).unwrap().into_contents();
             *bad_both.last_mut().unwrap() ^= 1;
             let bad_both = pem::encode(&pem::Pem::new("PRIVATE KEY", bad_both));
-            assert!(signer_from_cert_chain_and_private_key(certs, bad_both.as_bytes(), alg, None).is_err());
+            assert!(
+                signer_from_cert_chain_and_private_key(certs, bad_both.as_bytes(), alg, None)
+                    .is_err()
+            );
             let seed_der = pem::parse(seed).unwrap();
             let mut private_info = PrivateKeyInfo::from_der(seed_der.contents()).unwrap();
             private_info.algorithm.parameters = Some(AnyRef::NULL);
-            let bad_parameters = pem::encode(&pem::Pem::new("PRIVATE KEY", private_info.to_der().unwrap()));
-            assert!(signer_from_cert_chain_and_private_key(certs, bad_parameters.as_bytes(), alg, None).is_err());
+            let bad_parameters = pem::encode(&pem::Pem::new(
+                "PRIVATE KEY",
+                private_info.to_der().unwrap(),
+            ));
+            assert!(signer_from_cert_chain_and_private_key(
+                certs,
+                bad_parameters.as_bytes(),
+                alg,
+                None
+            )
+            .is_err());
 
             let signer = signer_from_cert_chain_and_private_key(certs, seed, alg, None).unwrap();
             let signature = signer.sign(b"test").unwrap();
@@ -314,7 +428,9 @@ mod tests {
             let (_, cert) = parse_x509_certificate(&leaf.contents).unwrap();
             let mut spki = SubjectPublicKeyInfoRef::from_der(cert.public_key().raw).unwrap();
             spki.algorithm.parameters = Some(AnyRef::NULL);
-            assert!(validator.validate(&signature, b"test", &spki.to_der().unwrap()).is_err());
+            assert!(validator
+                .validate(&signature, b"test", &spki.to_der().unwrap())
+                .is_err());
         }
     }
 
@@ -330,23 +446,38 @@ mod tests {
             let cert: rasn_pkix::Certificate = rasn::der::decode(&leaf.contents).unwrap();
             let trust = CertificateTrustPolicy::default();
             check_end_entity_certificate_profile(
-                &leaf.contents, &trust, &mut StatusTracker::default(), None,
-            ).unwrap();
+                &leaf.contents,
+                &trust,
+                &mut StatusTracker::default(),
+                None,
+            )
+            .unwrap();
 
             let null = rasn::types::Any::new(vec![0x05, 0x00]);
             let mut signature_parameters = cert.clone();
             signature_parameters.signature_algorithm.parameters = Some(null.clone());
             signature_parameters.tbs_certificate.signature.parameters = Some(null.clone());
             let mut key_parameters = cert.clone();
-            key_parameters.tbs_certificate.subject_public_key_info.algorithm.parameters = Some(null);
+            key_parameters
+                .tbs_certificate
+                .subject_public_key_info
+                .algorithm
+                .parameters = Some(null);
             let mut wrong_key_size = cert;
-            let public_key = &mut wrong_key_size.tbs_certificate.subject_public_key_info.subject_public_key;
+            let public_key = &mut wrong_key_size
+                .tbs_certificate
+                .subject_public_key_info
+                .subject_public_key;
             public_key.truncate(public_key.len() - 8);
             for invalid in [signature_parameters, key_parameters, wrong_key_size] {
                 let mut log = StatusTracker::default();
                 assert!(check_end_entity_certificate_profile(
-                    &rasn::der::encode(&invalid).unwrap(), &trust, &mut log, None,
-                ).is_err());
+                    &rasn::der::encode(&invalid).unwrap(),
+                    &trust,
+                    &mut log,
+                    None,
+                )
+                .is_err());
                 assert!(!log.logged_items().is_empty());
             }
         }

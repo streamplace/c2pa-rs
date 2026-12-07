@@ -66,8 +66,6 @@ and COSE algorithms -48/-49/-50. Upstream tracking:
 
 - `sdk/Cargo.toml`, `Cargo.lock` — RustCrypto `ml-dsa` 0.1.2 under
   `rust_native_crypto`; `coset` 0.4.2 recognizes the registered ML-DSA algorithms.
-- `sdk/src/lib.rs` — allow OpenSSL and native crypto together; native
-  signing and validation take precedence when both features are enabled.
 - `sdk/src/crypto/raw_signature/signing_alg.rs`, `oids.rs` — parameter sets,
   string names (`mldsa44`, `mldsa65`, `mldsa87`) and RFC 9881 OIDs.
 - `sdk/src/crypto/raw_signature/rust_native/signers/{mod,ml_dsa_signer}.rs` —
@@ -90,13 +88,10 @@ and COSE algorithms -48/-49/-50. Upstream tracking:
 - `sdk/tests/fixtures/crypto/raw_signature/mldsa*` — OpenSSL 3.5.5-generated
   leaf/CA chains and seed-only/`both` keys for all three parameter sets.
 
-The native signer dispatch also includes the existing ES256K implementation,
-which was previously unreachable without OpenSSL.
-
 **Conflict pattern:** preserve the ML-DSA arms when upstream restructures
-algorithm dispatch, COSE headers or certificate policy. Keep native-crypto
-precedence over OpenSSL. When upstream implements #3166, reconcile its key
-format and deterministic-signing behavior before dropping these additions.
+algorithm dispatch, COSE headers or certificate policy. When upstream
+implements #3166, reconcile its key format and deterministic-signing behavior
+before dropping these additions.
 
 ## CMAF segment (.m4s) support — `sdk/`
 

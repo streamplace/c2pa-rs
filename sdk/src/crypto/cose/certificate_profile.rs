@@ -25,8 +25,11 @@ use x509_parser::{
 };
 
 use crate::{
-    crypto::{asn1::rfc3161::TstInfo, cose::CertificateTrustPolicy},
-    crypto::raw_signature::oids::{ML_DSA_44_OID, ML_DSA_65_OID, ML_DSA_87_OID},
+    crypto::{
+        asn1::rfc3161::TstInfo,
+        cose::CertificateTrustPolicy,
+        raw_signature::oids::{ML_DSA_44_OID, ML_DSA_65_OID, ML_DSA_87_OID},
+    },
     log_item,
     status_tracker::StatusTracker,
     validation_results::validation_codes::*,
@@ -187,9 +190,13 @@ pub fn check_certificate_profile(
         && (signcert.signature_algorithm.parameters.is_some()
             || signcert.tbs_certificate.signature != signcert.signature_algorithm)
     {
-        log_item!("", "invalid ML-DSA certificate algorithm parameters", "check_certificate_profile")
-            .validation_status(SIGNING_CREDENTIAL_INVALID)
-            .failure_no_throw(validation_log, CertificateProfileError::InvalidCertificate);
+        log_item!(
+            "",
+            "invalid ML-DSA certificate algorithm parameters",
+            "check_certificate_profile"
+        )
+        .validation_status(SIGNING_CREDENTIAL_INVALID)
+        .failure_no_throw(validation_log, CertificateProfileError::InvalidCertificate);
         return Err(CertificateProfileError::InvalidCertificate);
     }
 
