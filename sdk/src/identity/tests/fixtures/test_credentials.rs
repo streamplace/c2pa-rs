@@ -15,6 +15,18 @@ use crate::crypto::raw_signature::SigningAlg;
 
 pub(crate) fn cert_chain_and_private_key_for_alg(alg: SigningAlg) -> (Vec<u8>, Vec<u8>) {
     match alg {
+        SigningAlg::MlDsa44 => (
+            include_bytes!("../../../../tests/fixtures/crypto/raw_signature/mldsa44.pub").to_vec(),
+            include_bytes!("../../../../tests/fixtures/crypto/raw_signature/mldsa44.priv").to_vec(),
+        ),
+        SigningAlg::MlDsa65 => (
+            include_bytes!("../../../../tests/fixtures/crypto/raw_signature/mldsa65.pub").to_vec(),
+            include_bytes!("../../../../tests/fixtures/crypto/raw_signature/mldsa65.priv").to_vec(),
+        ),
+        SigningAlg::MlDsa87 => (
+            include_bytes!("../../../../tests/fixtures/crypto/raw_signature/mldsa87.pub").to_vec(),
+            include_bytes!("../../../../tests/fixtures/crypto/raw_signature/mldsa87.priv").to_vec(),
+        ),
         SigningAlg::Ps256 => (
             include_bytes!("../../../../tests/fixtures/certs/ps256.pub").to_vec(),
             include_bytes!("../../../../tests/fixtures/certs/ps256.pem").to_vec(),

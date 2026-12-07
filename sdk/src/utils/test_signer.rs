@@ -82,6 +82,18 @@ pub(crate) fn cert_chain_and_private_key_for_alg(
     alg: SigningAlg,
 ) -> (&'static [u8], &'static [u8]) {
     match alg {
+        SigningAlg::MlDsa44 => (
+            include_bytes!("../../tests/fixtures/crypto/raw_signature/mldsa44.pub"),
+            include_bytes!("../../tests/fixtures/crypto/raw_signature/mldsa44.priv"),
+        ),
+        SigningAlg::MlDsa65 => (
+            include_bytes!("../../tests/fixtures/crypto/raw_signature/mldsa65.pub"),
+            include_bytes!("../../tests/fixtures/crypto/raw_signature/mldsa65.priv"),
+        ),
+        SigningAlg::MlDsa87 => (
+            include_bytes!("../../tests/fixtures/crypto/raw_signature/mldsa87.pub"),
+            include_bytes!("../../tests/fixtures/crypto/raw_signature/mldsa87.priv"),
+        ),
         SigningAlg::Ps256 => (
             include_bytes!("../../tests/fixtures/certs/ps256.pub"),
             include_bytes!("../../tests/fixtures/certs/ps256.pem"),

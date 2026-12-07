@@ -294,6 +294,18 @@ impl AsyncTimeStampProvider for AsyncRawSignerWrapper {
 #[allow(clippy::unwrap_used)]
 pub(crate) fn test_signer(alg: SigningAlg) -> Box<dyn RawSigner> {
     let (cert_chain, private_key) = match alg {
+        SigningAlg::MlDsa44 => (
+            include_bytes!("../../../tests/fixtures/crypto/raw_signature/mldsa44.pub").as_slice(),
+            include_bytes!("../../../tests/fixtures/crypto/raw_signature/mldsa44.priv").as_slice(),
+        ),
+        SigningAlg::MlDsa65 => (
+            include_bytes!("../../../tests/fixtures/crypto/raw_signature/mldsa65.pub").as_slice(),
+            include_bytes!("../../../tests/fixtures/crypto/raw_signature/mldsa65.priv").as_slice(),
+        ),
+        SigningAlg::MlDsa87 => (
+            include_bytes!("../../../tests/fixtures/crypto/raw_signature/mldsa87.pub").as_slice(),
+            include_bytes!("../../../tests/fixtures/crypto/raw_signature/mldsa87.priv").as_slice(),
+        ),
         SigningAlg::Ed25519 => (
             include_bytes!("../../../tests/fixtures/crypto/raw_signature/ed25519.pub").as_slice(),
             include_bytes!("../../../tests/fixtures/crypto/raw_signature/ed25519.priv").as_slice(),

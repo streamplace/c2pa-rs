@@ -104,7 +104,7 @@ pub(crate) fn check_certificate_trust(
                 let data = chain_cert.tbs_certificate.as_ref();
                 let sig = chain_cert.signature_value.as_ref();
 
-                let sig_alg = cert_signing_alg(anchor_cert);
+                let sig_alg = cert_signing_alg(&chain_cert);
 
                 let result = verify_data(anchor_der, sig_alg, sig, data);
 
@@ -125,7 +125,7 @@ pub(crate) fn check_certificate_trust(
                 let data = chain_cert.tbs_certificate.as_ref();
                 let sig = chain_cert.signature_value.as_ref();
 
-                let sig_alg = cert_signing_alg(anchor_cert);
+                let sig_alg = cert_signing_alg(&chain_cert);
 
                 let result = verify_data(anchor_der, sig_alg, sig, data);
 
@@ -168,6 +168,15 @@ fn check_chain_order(certs: &[Vec<u8>]) -> Result<(), CertificateTrustError> {
 }
 
 fn signing_alg_to_sig_and_hash_oid(alg: &str) -> Option<(bcder::Oid, bcder::Oid)> {
+    for (name, oid) in [
+        ("mldsa44", ML_DSA_44_OID),
+        ("mldsa65", ML_DSA_65_OID),
+        ("mldsa87", ML_DSA_87_OID),
+    ] {
+        if alg == name {
+            return Some((ans1_oid_bcder_oid(&oid)?, ans1_oid_bcder_oid(&oid)?));
+        }
+    }
     if alg == "rsa256" {
         Some((
             ans1_oid_bcder_oid(&RSA_OID)?,
@@ -225,6 +234,15 @@ fn signing_alg_to_sig_and_hash_oid(alg: &str) -> Option<(bcder::Oid, bcder::Oid)
 
 fn cert_signing_alg(cert: &X509Certificate) -> Option<String> {
     let cert_alg = &cert.signature_algorithm.algorithm;
+    for (oid, alg) in [
+        (ML_DSA_44_OID, SigningAlg::MlDsa44),
+        (ML_DSA_65_OID, SigningAlg::MlDsa65),
+        (ML_DSA_87_OID, SigningAlg::MlDsa87),
+    ] {
+        if *cert_alg == oid && cert.signature_algorithm.parameters.is_none() {
+            return Some(alg.to_string());
+        }
+    }
 
     if *cert_alg == SHA256_WITH_RSAENCRYPTION_OID {
         Some("rsa256".to_string())

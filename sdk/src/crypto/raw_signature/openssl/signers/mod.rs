@@ -35,6 +35,9 @@ pub(crate) fn signer_from_cert_chain_and_private_key(
     time_stamp_service_url: Option<String>,
 ) -> Result<Box<dyn RawSigner + Send + Sync>, RawSignerError> {
     match alg {
+        SigningAlg::MlDsa44 | SigningAlg::MlDsa65 | SigningAlg::MlDsa87 => Err(
+            RawSignerError::InternalError(format!("unsupported signing algorithm {alg}")),
+        ),
         SigningAlg::Es256 | SigningAlg::Es256K | SigningAlg::Es384 | SigningAlg::Es512 => Ok(
             Box::new(ecdsa_signer::EcdsaSigner::from_cert_chain_and_private_key(
                 cert_chain,

@@ -342,6 +342,9 @@ pub async fn validate_async(alg: SigningAlg, sig: &[u8], data: &[u8], pkey: &[u8
     web_sys::console::debug_2(&"Validating with algorithm".into(), &alg.to_string().into());
 
     match alg {
+        SigningAlg::MlDsa44 | SigningAlg::MlDsa65 | SigningAlg::MlDsa87 => {
+            Err(crate::Error::UnsupportedType)
+        }
         SigningAlg::Ps256 => {
             async_validate(
                 "RSA-PSS".to_string(),

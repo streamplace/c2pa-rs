@@ -76,6 +76,9 @@ pub fn signing_alg_from_sign1(sign1: &coset::CoseSign1) -> Result<SigningAlg, Co
             -7 => Ok(SigningAlg::Es256),
             -8 => Ok(SigningAlg::Ed25519),
             -47 => Ok(SigningAlg::Es256K),
+            -48 => Ok(SigningAlg::MlDsa44),
+            -49 => Ok(SigningAlg::MlDsa65),
+            -50 => Ok(SigningAlg::MlDsa87),
             _ => Err(CoseError::UnsupportedSigningAlgorithm),
         },
 
@@ -88,6 +91,9 @@ pub fn signing_alg_from_sign1(sign1: &coset::CoseSign1) -> Result<SigningAlg, Co
             Algorithm::ES256 => Ok(SigningAlg::Es256),
             Algorithm::ES256K => Ok(SigningAlg::Es256K),
             Algorithm::EdDSA => Ok(SigningAlg::Ed25519),
+            Algorithm::ML_DSA_44 => Ok(SigningAlg::MlDsa44),
+            Algorithm::ML_DSA_65 => Ok(SigningAlg::MlDsa65),
+            Algorithm::ML_DSA_87 => Ok(SigningAlg::MlDsa87),
             _ => Err(CoseError::UnsupportedSigningAlgorithm),
         },
 

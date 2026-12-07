@@ -26,6 +26,7 @@ use x509_parser::{
 
 use crate::{
     crypto::{asn1::rfc3161::TstInfo, cose::CertificateTrustPolicy},
+    crypto::raw_signature::oids::{ML_DSA_44_OID, ML_DSA_65_OID, ML_DSA_87_OID},
     log_item,
     status_tracker::StatusTracker,
     validation_results::validation_codes::*,
@@ -163,7 +164,10 @@ pub fn check_certificate_profile(
         || *cert_alg == ECDSA_WITH_SHA384_OID
         || *cert_alg == ECDSA_WITH_SHA512_OID
         || *cert_alg == RSASSA_PSS_OID
-        || *cert_alg == ED25519_OID)
+        || *cert_alg == ED25519_OID
+        || *cert_alg == ML_DSA_44_OID
+        || *cert_alg == ML_DSA_65_OID
+        || *cert_alg == ML_DSA_87_OID)
     {
         log_item!(
             "",
@@ -177,6 +181,13 @@ pub fn check_certificate_profile(
         );
 
         return Err(CertificateProfileError::UnsupportedAlgorithm);
+    }
+
+    if [ML_DSA_44_OID, ML_DSA_65_OID, ML_DSA_87_OID].contains(cert_alg)
+        && (signcert.signature_algorithm.parameters.is_some()
+            || signcert.tbs_certificate.signature != signcert.signature_algorithm)
+    {
+        return Err(CertificateProfileError::InvalidCertificate);
     }
 
     // Verify RSA_PSS parameters.
@@ -268,6 +279,24 @@ pub fn check_certificate_profile(
     // CHeck curves for SPKI EC algorithms.
     let pk = signcert.public_key();
     let skpi_alg = &pk.algorithm;
+
+    let ml_dsa_key_len = if skpi_alg.algorithm == ML_DSA_44_OID {
+        Some(1312)
+    } else if skpi_alg.algorithm == ML_DSA_65_OID {
+        Some(1952)
+    } else if skpi_alg.algorithm == ML_DSA_87_OID {
+        Some(2592)
+    } else {
+        None
+    };
+    if let Some(key_len) = ml_dsa_key_len {
+        if skpi_alg.parameters.is_some()
+            || pk.subject_public_key.unused_bits != 0
+            || pk.subject_public_key.data.len() != key_len
+        {
+            return Err(CertificateProfileError::InvalidCertificate);
+        }
+    }
 
     if skpi_alg.algorithm == EC_PUBLICKEY_OID {
         if let Some(parameters) = &skpi_alg.parameters {
